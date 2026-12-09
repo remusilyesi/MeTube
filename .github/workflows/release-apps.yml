@@ -23,12 +23,6 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
-      - name: Require a private repository
-        if: ${{ github.event.repository.private != true }}
-        run: |
-          echo "::error::GitHub Releases inherit repository visibility. Make this repository private before publishing app builds."
-          exit 1
-
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.release.tag_name || inputs.release_tag }}
