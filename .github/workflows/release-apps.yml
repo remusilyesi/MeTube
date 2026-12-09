@@ -1,0 +1,95 @@
+name: Release apps
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Tag of an existing published release to upload builds to
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apps-${{ github.event.release.tag_name || inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-upload:
+    name: Build unsigned apps and upload to release
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Require a private repository
+        if: ${{ github.event.repository.private != true }}
+        run: |
+          echo "::error::GitHub Releases inherit repository visibility. Make this repository private before publishing app builds."
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.release_tag }}
+
+      - name: Use the newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
+
+      - name: Build iOS app
+        run: |
+          xcodebuild -project MeTube.xcodeproj -scheme MeTube \
+            -destination "generic/platform=iOS" \
+            -configuration Release -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Build macOS app
+        run: |
+          xcodebuild -project MeTube.xcodeproj -scheme MeTube \
+            -destination "generic/platform=macOS" \
+            -configuration Release -derivedDataPath build/macos \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Build tvOS app
+        run: |
+          xcodebuild -project MeTube.xcodeproj -scheme MeTube \
+            -destination "generic/platform=tvOS" \
+            -configuration Release -derivedDataPath build/tvos \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package apps
+        run: |
+          set -euo pipefail
+          mkdir -p dist build/package/ios build/package/tvos
+
+          package_ipa() {
+            local app_path="$1"
+            local ipa_path="$2"
+            local package_dir="$3"
+            test -d "$app_path"
+            mkdir -p "$package_dir/Payload"
+            cp -R "$app_path" "$package_dir/Payload/"
+            /usr/bin/ditto -c -k --sequesterRsrc --keepParent \
+              "$package_dir/Payload" "$ipa_path"
+          }
+
+          package_ipa \
+            "build/ios/Build/Products/Release-iphoneos/KoTube.app" \
+            "dist/KoTube-iOS.ipa" "build/package/ios"
+          package_ipa \
+            "build/tvos/Build/Products/Release-appletvos/KoTube.app" \
+            "dist/KoTube-tvOS.ipa" "build/package/tvos"
+
+          macos_app="build/macos/Build/Products/Release/KoTube.app"
+          test -d "$macos_app"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent \
+            "$macos_app" "dist/KoTube-macOS.zip"
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          gh release upload "$RELEASE_TAG" \
+            dist/KoTube-iOS.ipa dist/KoTube-tvOS.ipa dist/KoTube-macOS.zip \
+            --clobber
