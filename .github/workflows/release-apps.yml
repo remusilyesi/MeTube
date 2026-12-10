@@ -9,6 +9,12 @@ on:
         description: Tag of an existing published release to upload builds to
         required: true
         type: string
+      platform:
+        description: Which platform to build
+        required: true
+        type: choice
+        options: [all, iOS, macOS, tvOS]
+        default: all
 
 permissions:
   contents: write
@@ -31,6 +37,7 @@ jobs:
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
 
       - name: Build iOS app
+        if: ${{ github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'iOS' }}
         run: |
           xcodebuild -project MeTube.xcodeproj -scheme MeTube \
             -destination "generic/platform=iOS" \
@@ -38,6 +45,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build
 
       - name: Build macOS app
+        if: ${{ github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'macOS' }}
         run: |
           xcodebuild -project MeTube.xcodeproj -scheme MeTube \
             -destination "generic/platform=macOS" \
@@ -45,6 +53,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build
 
       - name: Build tvOS app
+        if: ${{ github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'tvOS' }}
         run: |
           xcodebuild -project MeTube.xcodeproj -scheme MeTube \
             -destination "generic/platform=tvOS" \
@@ -52,9 +61,11 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build
 
       - name: Package apps
+        env:
+          BUILD_PLATFORM: ${{ inputs.platform || 'all' }}
         run: |
           set -euo pipefail
-          mkdir -p dist build/package/ios build/package/tvos
+          mkdir -p dist
 
           package_ipa() {
             local app_path="$1"
@@ -67,17 +78,23 @@ jobs:
               "$package_dir/Payload" "$ipa_path"
           }
 
-          package_ipa \
-            "build/ios/Build/Products/Release-iphoneos/KoTube.app" \
-            "dist/KoTube-iOS.ipa" "build/package/ios"
-          package_ipa \
-            "build/tvos/Build/Products/Release-appletvos/KoTube.app" \
-            "dist/KoTube-tvOS.ipa" "build/package/tvos"
+          if [[ "$BUILD_PLATFORM" == all || "$BUILD_PLATFORM" == iOS ]]; then
+            package_ipa \
+              "build/ios/Build/Products/Release-iphoneos/KoTube.app" \
+              "dist/KoTube-iOS.ipa" "build/package/ios"
+          fi
+          if [[ "$BUILD_PLATFORM" == all || "$BUILD_PLATFORM" == tvOS ]]; then
+            package_ipa \
+              "build/tvos/Build/Products/Release-appletvos/KoTube.app" \
+              "dist/KoTube-tvOS.ipa" "build/package/tvos"
+          fi
 
-          macos_app="build/macos/Build/Products/Release/KoTube.app"
-          test -d "$macos_app"
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent \
-            "$macos_app" "dist/KoTube-macOS.zip"
+          if [[ "$BUILD_PLATFORM" == all || "$BUILD_PLATFORM" == macOS ]]; then
+            macos_app="build/macos/Build/Products/Release/KoTube.app"
+            test -d "$macos_app"
+            /usr/bin/ditto -c -k --sequesterRsrc --keepParent \
+              "$macos_app" "dist/KoTube-macOS.zip"
+          fi
 
       - name: Upload assets to GitHub Release
         env:
