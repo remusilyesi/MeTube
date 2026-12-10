@@ -101,6 +101,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: |
-          gh release upload "$RELEASE_TAG" \
-            dist/KoTube-iOS.ipa dist/KoTube-tvOS.ipa dist/KoTube-macOS.zip \
-            --clobber
+          gh release upload "$RELEASE_TAG" dist/* --clobber
