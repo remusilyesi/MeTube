@@ -281,7 +281,7 @@ enum LibraryStore {
               let containers = entitlements["com.apple.developer.icloud-container-identifiers"] as? [String]
         else { return false }
         return containers.contains(cloudContainer)
-        #elseif targetEnvironment(simulator) || os(iOS)
+        #elseif targetEnvironment(simulator) || os(iOS) || os(tvOS)
         // A simulator build signed without iCloud (signing off) would otherwise trap inside CloudKit at
         // launch. Sideloaded device builds may also be signed without it.
         return signedEntitlements()?.contains("<string>\(cloudContainer)</string>") ?? false
@@ -290,7 +290,7 @@ enum LibraryStore {
         #endif
     }
 
-    #if targetEnvironment(simulator) || os(iOS)
+    #if targetEnvironment(simulator) || os(iOS) || os(tvOS)
     /// The entitlements in this executable's own code signature, as plist text (nil when it has none).
     /// Reads the Mach-O load commands and the signature's blob index; the file is mapped, not read.
     private static func signedEntitlements() -> String? {
