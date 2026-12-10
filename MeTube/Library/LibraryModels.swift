@@ -1,7 +1,7 @@
 import Foundation
 import os
 import SwiftData
-#if os(macOS)
+#if os(macOS) || os(iOS)
 import Security
 #endif
 
@@ -283,8 +283,15 @@ enum LibraryStore {
         return containers.contains(cloudContainer)
         #elseif targetEnvironment(simulator)
         // A simulator build signed without iCloud (signing off) would otherwise trap inside CloudKit at
-        // launch. Device builds are always signed with it.
+        // launch.
         return signedEntitlements()?.contains("<string>\(cloudContainer)</string>") ?? false
+        #elseif os(iOS)
+        guard let task = SecTaskCreateFromSelf(nil),
+              let containers = SecTaskCopyValueForEntitlement(
+                task, "com.apple.developer.icloud-container-identifiers" as CFString, nil
+              ) as? [String]
+        else { return false }
+        return containers.contains(cloudContainer)
         #else
         return true
         #endif
